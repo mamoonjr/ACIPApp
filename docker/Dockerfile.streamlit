@@ -1,0 +1,20 @@
+FROM python:3.12-slim-bookworm
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV PYTHONUNBUFFERED=1 \
+    HF_HOME=/app/.cache/huggingface \
+    TRANSFORMERS_CACHE=/app/.cache/huggingface \
+    TORCH_HOME=/app/.cache/torch
+
+COPY apps/streamlit_assistant/requirements.txt /tmp/streamlit-requirements.txt
+RUN pip install --no-cache-dir -r /tmp/streamlit-requirements.txt
+
+COPY apps/streamlit_assistant ./apps/streamlit_assistant
+
+EXPOSE 8501
+CMD ["streamlit", "run", "apps/streamlit_assistant/app.py", \
+     "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true"]

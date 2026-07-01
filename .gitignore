@@ -8,7 +8,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .eggs/
-dist/
+# Python packaging output (not frontend/dist)
 build/
 .venv/
 venv/
@@ -21,7 +21,7 @@ apps/streamlit_assistant/data/*.db
 
 # Node
 node_modules/
-frontend/dist/
+# frontend/dist committed for deploy recovery (rebuild when TS sources are restored)
 
 # IDE & OS
 .idea/

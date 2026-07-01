@@ -1,0 +1,126 @@
+name: acip-dev
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: acip-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "YourStrong!Passw0rd"
+    ports:
+      - "1433:1433"
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "YourStrong!Passw0rd" -C -Q "SELECT 1" || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: acip-redis
+    ports:
+      - "6381:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  neo4j:
+    image: neo4j:5
+    container_name: acip-neo4j
+    environment:
+      NEO4J_AUTH: neo4j/changeme
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.5
+    container_name: acip-qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:6333/readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    image: acip-dev-api
+    container_name: acip-api
+    env_file:
+      - ../.env
+    ports:
+      - "8002:8000"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    volumes:
+      - hf_cache:/app/.cache
+
+  worker:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    image: acip-dev-worker
+    container_name: acip-worker
+    env_file:
+      - ../.env
+    command: ["celery", "-A", "acip.modules.etl.infrastructure.workers.celery_app", "worker", "--loglevel=INFO"]
+    depends_on:
+      - api
+      - redis
+    volumes:
+      - hf_cache:/app/.cache
+
+  celery-beat:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    image: acip-dev-celery-beat
+    container_name: acip-celery-beat
+    env_file:
+      - ../.env
+    command: ["celery", "-A", "acip.modules.etl.infrastructure.workers.celery_app", "beat", "--loglevel=INFO"]
+    depends_on:
+      - worker
+    volumes:
+      - hf_cache:/app/.cache
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.frontend
+    image: acip-dev-frontend
+    container_name: acip-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+
+  streamlit:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.streamlit
+    image: acip-dev-streamlit
+    container_name: acip-streamlit
+    environment:
+      ACIP_API_URL: http://api:8000/api/v1
+      QDRANT_URL: http://qdrant:6333
+    ports:
+      - "8502:8501"
+    depends_on:
+      - api
+      - qdrant
+
+volumes:
+  hf_cache:
